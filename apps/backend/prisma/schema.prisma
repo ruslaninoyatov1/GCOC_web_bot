@@ -1,0 +1,374 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  user
+  admin
+  super_admin
+}
+
+enum ClubAdminRole {
+  owner
+  manager
+  staff
+}
+
+enum SlotType {
+  ps4
+  ps5
+  pc
+  vip
+}
+
+enum SlotStatus {
+  available
+  reserved
+  active
+  maintenance
+  closed
+}
+
+enum PricingType {
+  hourly
+  daily
+}
+
+enum BookingStatus {
+  confirmed
+  checked_in
+  active
+  completed
+  cancelled
+  no_show
+}
+
+enum SessionStatus {
+  active
+  paused
+  completed
+  cancelled
+}
+
+enum WalletTransactionType {
+  cashback
+  bonus
+  top_up
+  payment
+  spend
+  refund
+  manual
+}
+
+model User {
+  id             String               @id @default(cuid())
+  telegramId     String               @unique @map("telegram_id")
+  firstName      String               @map("first_name")
+  lastName       String?              @map("last_name")
+  username       String?
+  password       String?
+  avatarUrl      String?              @map("avatar_url")
+  phone          String?
+  age            Int?
+  role           UserRole             @default(user)
+  balance        Decimal              @default(0)
+  loyaltyPoints  Int                  @default(0) @map("loyalty_points")
+  registrationCompleted Boolean       @default(false) @map("registration_completed")
+  bookings       Booking[]
+  sessions       Session[]
+  walletTxs      WalletTransaction[]
+  ratings        Rating[]
+  announcements  Announcement[]       @relation("AnnouncementCreator")
+  notifications  Notification[]
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+  clubAdmins     ClubAdmin[]
+  tournamentParticipants TournamentParticipant[]
+
+  @@map("users")
+}
+
+model Club {
+  id            String      @id @default(cuid())
+  name          String
+  description   String?
+  address       String
+  latitude      Decimal?
+  longitude     Decimal?
+  phone         String?
+  telegramUsername String?   @map("telegram_username")
+  telegramChannel  String?   @map("telegram_channel")
+  openTime      String      @map("open_time")
+  closeTime     String      @map("close_time")
+  ratingAvg     Decimal     @default(0) @map("rating_avg")
+  isActive      Boolean     @default(true) @map("is_active")
+  isVip         Boolean     @default(false) @map("is_vip")
+  priorityScore Int         @default(0) @map("priority_score")
+  slots         Slot[]
+  snacks        Snack[]
+  bookings      Booking[]
+  sessions      Session[]
+  ratings       Rating[]
+  admins        ClubAdmin[]
+  tournaments   Tournament[]
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  @@map("clubs")
+}
+
+
+model Tournament {
+  id              String                  @id @default(cuid())
+  clubId          String                  @map("club_id")
+  name            String
+  description     String?
+  game            String                  // e.g. "FIFA 24", "CS2", "Dota 2"
+  prizePool       Decimal                 @map("prize_pool")
+  entryFee        Decimal                 @map("entry_fee")
+  startDate       DateTime                @map("start_date")
+  endDate         DateTime?               @map("end_date")
+  maxParticipants Int                     @map("max_participants")
+  status          TournamentStatus        @default(upcoming)
+  club            Club                    @relation(fields: [clubId], references: [id])
+  participants    TournamentParticipant[]
+  createdAt       DateTime                @default(now()) @map("created_at")
+  updatedAt       DateTime                @updatedAt @map("updated_at")
+
+  @@map("tournaments")
+}
+
+model TournamentParticipant {
+  id           String             @id @default(cuid())
+  tournamentId String             @map("tournament_id")
+  userId       String             @map("user_id")
+  status       ParticipantStatus  @default(registered)
+  rank         Int?
+  tournament   Tournament         @relation(fields: [tournamentId], references: [id])
+  user         User               @relation(fields: [userId], references: [id])
+  createdAt    DateTime           @default(now()) @map("created_at")
+
+  @@unique([tournamentId, userId])
+  @@map("tournament_participants")
+}
+
+enum TournamentStatus {
+  upcoming
+  active
+  completed
+  cancelled
+}
+
+enum ParticipantStatus {
+  registered
+  checked_in
+  disqualified
+  winner
+}
+
+model ClubAdmin {
+  id        String        @id @default(cuid())
+  clubId    String        @map("club_id")
+  userId    String        @map("user_id")
+  role      ClubAdminRole
+  club      Club          @relation(fields: [clubId], references: [id])
+  user      User          @relation(fields: [userId], references: [id])
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  @@unique([clubId, userId])
+  @@map("club_admins")
+}
+
+model Slot {
+  id                    String      @id @default(cuid())
+  clubId                String      @map("club_id")
+  name                  String
+  type                  SlotType
+  pricingType           PricingType @default(hourly) @map("pricing_type")
+  pricePerHour          Decimal     @map("price_per_hour") // Base price (hourly or daily)
+  pricePerPersonPerHour Decimal     @default(0) @map("price_per_person_per_hour")
+  maxPlayers            Int         @map("max_players")
+  joystickCount         Int         @map("joystick_count")
+  status                SlotStatus  @default(available)
+  description           String?
+  club                  Club        @relation(fields: [clubId], references: [id])
+  bookings              Booking[]
+  sessions              Session[]
+  createdAt             DateTime    @default(now()) @map("created_at")
+  updatedAt             DateTime    @updatedAt @map("updated_at")
+
+  @@map("slots")
+}
+
+model Booking {
+  id              String           @id @default(cuid())
+  bookingNumber   Int?             @unique @map("booking_number")
+  userId          String           @map("user_id")
+  clubId          String           @map("club_id")
+  slotId          String           @map("slot_id")
+  startTime       DateTime         @map("start_time")
+  endTime         DateTime         @map("end_time")
+  durationMinutes Int              @map("duration_minutes")
+  joystickCount   Int              @map("joystick_count")
+  status          BookingStatus    @default(confirmed)
+  qrToken         String           @unique @map("qr_token")
+  totalPrice      Decimal          @map("total_price")
+  autoCancelAt    DateTime         @map("auto_cancel_at")
+  checkedInAt     DateTime?        @map("checked_in_at")
+  cancelledAt     DateTime?        @map("cancelled_at")
+  user            User             @relation(fields: [userId], references: [id])
+  club            Club             @relation(fields: [clubId], references: [id])
+  slot            Slot             @relation(fields: [slotId], references: [id])
+  snacks          BookingSnack[]
+  session         Session?
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  @@index([slotId, startTime, endTime])
+  @@index([clubId, status])
+  @@map("bookings")
+}
+
+model BookingSnack {
+  id          String        @id @default(cuid())
+  bookingId   String        @map("booking_id")
+  snackId     String        @map("snack_id")
+  variantId   String?       @map("variant_id")
+  quantity    Int
+  priceAtTime Decimal       @map("price_at_time")
+  booking     Booking       @relation(fields: [bookingId], references: [id])
+  snack       Snack         @relation(fields: [snackId], references: [id])
+  variant     SnackVariant? @relation(fields: [variantId], references: [id])
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  @@map("booking_snacks")
+}
+
+model Session {
+  id           String        @id @default(cuid())
+  bookingId    String        @unique @map("booking_id")
+  clubId       String        @map("club_id")
+  slotId       String        @map("slot_id")
+  userId       String        @map("user_id")
+  startTime    DateTime      @map("start_time")
+  endTime      DateTime      @map("end_time")
+  actualEndTime DateTime?    @map("actual_end_time")
+  extraMinutes Int           @default(0) @map("extra_minutes")
+  status       SessionStatus @default(active)
+  totalPrice   Decimal       @map("total_price")
+  booking      Booking       @relation(fields: [bookingId], references: [id])
+  club         Club          @relation(fields: [clubId], references: [id])
+  slot         Slot          @relation(fields: [slotId], references: [id])
+  user         User          @relation(fields: [userId], references: [id])
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  @@index([clubId, status])
+  @@map("sessions")
+}
+
+model Snack {
+  id            String         @id @default(cuid())
+  clubId        String         @map("club_id")
+  name          String
+  description   String?
+  price         Decimal        @default(0) // Default price if no variants
+  imageUrl      String?        @map("image_url")
+  stockQuantity Int            @default(0) @map("stock_quantity")
+  isActive      Boolean        @default(true) @map("is_active")
+  club          Club           @relation(fields: [clubId], references: [id])
+  variants      SnackVariant[]
+  bookingItems  BookingSnack[]
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  @@map("snacks")
+}
+
+model SnackVariant {
+  id            String         @id @default(cuid())
+  snackId       String         @map("snack_id")
+  name          String         // e.g. "0.5L", "1.5L", "Small", "Large"
+  price         Decimal
+  stockQuantity Int            @default(0) @map("stock_quantity")
+  snack         Snack          @relation(fields: [snackId], references: [id])
+  bookingItems  BookingSnack[]
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  @@map("snack_variants")
+}
+
+model WalletTransaction {
+  id          String                @id @default(cuid())
+  userId      String                @map("user_id")
+  type        WalletTransactionType
+  amount      Decimal
+  description String
+  bookingId   String?               @map("booking_id")
+  user        User                  @relation(fields: [userId], references: [id])
+  createdAt   DateTime              @default(now()) @map("created_at")
+
+  @@map("wallet_transactions")
+}
+
+model Rating {
+  id                String   @id @default(cuid())
+  userId            String   @map("user_id")
+  clubId            String   @map("club_id")
+  bookingId         String   @unique @map("booking_id")
+  stars             Int
+  comment           String?
+  cleanlinessRating Int      @map("cleanliness_rating")
+  serviceRating     Int      @map("service_rating")
+  deviceRating      Int      @map("device_rating")
+  user              User     @relation(fields: [userId], references: [id])
+  club              Club     @relation(fields: [clubId], references: [id])
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  @@map("ratings")
+}
+
+model Announcement {
+  id             String   @id @default(cuid())
+  title          String
+  message        String
+  buttonText     String?  @map("button_text")
+  buttonUrl      String?  @map("button_url")
+  imagePath      String?  @map("image_path")
+  imageFileName  String?  @map("image_file_name")
+  imageMimeType  String?  @map("image_mime_type")
+  recipientCount Int      @default(0) @map("recipient_count")
+  sentCount      Int      @default(0) @map("sent_count")
+  createdById    String   @map("created_by_id")
+  createdBy      User     @relation("AnnouncementCreator", fields: [createdById], references: [id])
+  notifications  Notification[]
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@map("announcements")
+}
+
+model Notification {
+  id             String        @id @default(cuid())
+  userId         String        @map("user_id")
+  announcementId String?       @map("announcement_id")
+  type           String
+  title          String
+  message        String
+  actionUrl      String?       @map("action_url")
+  metadata       Json?
+  readAt         DateTime?     @map("read_at")
+  user           User          @relation(fields: [userId], references: [id])
+  announcement   Announcement? @relation(fields: [announcementId], references: [id])
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+  @@map("notifications")
+}
